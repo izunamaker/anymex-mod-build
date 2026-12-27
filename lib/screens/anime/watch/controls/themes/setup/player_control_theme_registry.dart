@@ -204,8 +204,15 @@ class PlayerControlThemeRegistry {
     return id;
   }
 
+  static String? _cachedJsonThemesRaw;
+  static List<JsonPlayerControlTheme> _cachedJsonThemes =
+      const <JsonPlayerControlTheme>[];
+
   static List<JsonPlayerControlTheme> _loadJsonThemes() {
     final rawJson = dynamicThemeCollectionJson;
-    return JsonPlayerControlTheme.parseCollection(rawJson);
+    if (rawJson == _cachedJsonThemesRaw) return _cachedJsonThemes;
+    _cachedJsonThemes = JsonPlayerControlTheme.parseCollection(rawJson);
+    _cachedJsonThemesRaw = rawJson;
+    return _cachedJsonThemes;
   }
 }

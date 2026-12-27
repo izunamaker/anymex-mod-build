@@ -93,8 +93,8 @@ class Logger {
     try {
       _isInitialized = true;
       _initMethodChannelHandler();
-      await _ensureLogFileReady(customPath: _currentCustomPath);
-      _writeToFileEnabled = _fileSink != null;
+      // File logging is opt-in now; avoid opening/creating a log file on every
+      // launch (it adds startup I/O and per-log disk writes).
       await _logInitializationDetails();
       await checkAndLogPreviousCrash();
     } catch (exception) {
@@ -270,6 +270,7 @@ class Logger {
     Object? error,
     StackTrace? stackTrace,
   }) {
+    if (kReleaseMode && level == LogLevel.debug) return;
     final currentTime = DateTime.now();
     final entry = LogEntry(
       timestamp: currentTime,
@@ -299,20 +300,22 @@ class Logger {
       }
     }
 
-    final devLogLevel = switch (level) {
-      LogLevel.debug => 300,
-      LogLevel.info => 500,
-      LogLevel.warning => 800,
-      LogLevel.error => 900,
-    };
+    if (!kReleaseMode) {
+      final devLogLevel = switch (level) {
+        LogLevel.debug => 300,
+        LogLevel.info => 500,
+        LogLevel.warning => 800,
+        LogLevel.error => 900,
+      };
 
-    developer.log(
-      message,
-      level: devLogLevel,
-      name: loggerName,
-      error: error,
-      stackTrace: stackTrace,
-    );
+      developer.log(
+        message,
+        level: devLogLevel,
+        name: loggerName,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
   }
 
   static void d(String message, [String? loggerName]) {

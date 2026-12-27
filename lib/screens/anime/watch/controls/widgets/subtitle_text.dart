@@ -10,6 +10,10 @@ class SubtitleText extends StatelessWidget {
   final PlayerController controller;
   const SubtitleText({super.key, required this.controller});
 
+  static final RegExp _htmlRx = RegExp(r'<[^>]*>');
+  static final RegExp _assRx = RegExp(r'\{[^}]*\}');
+  static final RegExp _newlineRx = RegExp(r'\\[nN]');
+
   @override
   Widget build(BuildContext context) {
     return Obx(() {
@@ -23,10 +27,6 @@ class SubtitleText extends StatelessWidget {
   
 
       if (rawSubLines.isEmpty) return const SizedBox.shrink();
-
-      final htmlRx = RegExp(r'<[^>]*>');
-      final assRx = RegExp(r'\{[^}]*\}');
-      final newlineRx = RegExp(r'\\[nN]');
 
       final baseOffset = controller.showControls.value ? 60 : 0;
       final bottomPosition =
@@ -43,9 +43,9 @@ class SubtitleText extends StatelessWidget {
             ].join('\n');
 
       final sanitizedSubtitle = subtitle
-          .replaceAll(htmlRx, '')
-          .replaceAll(assRx, '')
-          .replaceAll(newlineRx, '\n')
+          .replaceAll(_htmlRx, '')
+          .replaceAll(_assRx, '')
+          .replaceAll(_newlineRx, '\n')
           .trim();
 
       if (sanitizedSubtitle.isEmpty) return const SizedBox.shrink();

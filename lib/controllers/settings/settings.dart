@@ -145,7 +145,7 @@ class Settings extends GetxController {
   final RxList<CarouselItem> simklMovieCarousels = <CarouselItem>[].obs;
   final RxList<CarouselItem> simklSeriesCarousels = <CarouselItem>[].obs;
   RxBool enableBetaUpdates = false.obs;
-  RxBool writeLogToFile = true.obs;
+  RxBool writeLogToFile = false.obs;
   RxBool showHomeContinueWatching = true.obs;
   RxBool hideWatchedContinueWatching = true.obs;
   final Rx<Map<String, bool>> homeCustomLists = Rx<Map<String, bool>>({});
@@ -239,7 +239,8 @@ class Settings extends GetxController {
     }
     isIncognito.value = General.incognitoMode.get<bool>(false);
     enableBetaUpdates.value = General.enableBetaUpdates.get<bool>(false);
-    writeLogToFile.value = General.writeLogToFile.get<bool>(true);
+    writeLogToFile.value = false;
+    General.writeLogToFile.set(false);
     showHomeContinueWatching.value =
         General.showHomeContinueWatching.get<bool>(true);
     hideWatchedContinueWatching.value =
@@ -260,8 +261,6 @@ class Settings extends GetxController {
 
     bridgeMode.value = PluginKeys.bridgeMode.get<String>(_defaultBridgeMode);
     _updateBridgeDispatcher();
-    Logger.setFileLoggingEnabled(writeLogToFile.value,
-        customPath: customLogDirectory.value);
 
     isTv().then((e) {
       isTV.value = e;

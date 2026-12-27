@@ -2,12 +2,10 @@ import 'package:anymex/l10n/l10n_extension.dart';
 import 'dart:io';
 
 import 'package:anymex/controllers/settings/settings.dart';
-import 'package:anymex/database/kv_helper.dart';
 import 'package:anymex/widgets/anymex_widgets/anymex_section_builder.dart';
 import 'package:anymex/widgets/anymex_widgets/anymex_text.dart';
 import 'package:anymex/widgets/anymex_widgets/anymex_tile.dart';
 import 'package:anymex/widgets/common/anymex_scaffold.dart';
-import 'package:anymex/widgets/common/fps_meter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:get/get.dart';
@@ -105,23 +103,6 @@ class _SettingsPerformanceState extends State<SettingsPerformance> {
     if (Platform.isLinux || Platform.isMacOS || Platform.isWindows) {
       final desktopContent = Column(
         children: [
-          AnymeXSectionBuilder(
-            title: context.l10n.monitoring,
-            children: [
-              AnymeXTile.toggle(
-                icon: HugeIcons.strokeRoundedDashboardSpeed01,
-                title: context.l10n.fpsMeter,
-                subtitle: context.l10n.showDraggableRealTimeFpsOverlay,
-                value: KvHelper.get<bool>('show_fps_meter', defaultVal: false),
-                onChanged: (val) {
-                  KvHelper.set('show_fps_meter', val);
-                  FpsMeter.isVisible.value = val;
-                  setState(() {});
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
           Center(
             child: AnymeXText(context.l10n.displayModeTuningIsNotApplicable),
           ),
@@ -199,23 +180,6 @@ class _SettingsPerformanceState extends State<SettingsPerformance> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AnymeXSectionBuilder(
-                  title: context.l10n.monitoring,
-                  children: [
-                    AnymeXTile.toggle(
-                      icon: HugeIcons.strokeRoundedDashboardSpeed01,
-                      title: context.l10n.fpsMeter,
-                      subtitle: context.l10n.showDraggableRealTimeFpsOverlay,
-                      value: KvHelper.get<bool>('show_fps_meter', defaultVal: false),
-                      onChanged: (val) {
-                        KvHelper.set('show_fps_meter', val);
-                        FpsMeter.isVisible.value = val;
-                        setState(() {});
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
                 if (_isLoading) ...[
                   const Center(
                     child: Padding(

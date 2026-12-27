@@ -1410,7 +1410,7 @@ class PlayerController extends GetxController with WidgetsBindingObserver {
                 episodeNumber: episodeNum,
                 localTimestampMs: localStamp,
               )
-              .timeout(const Duration(seconds: 4), onTimeout: () => null);
+              .timeout(const Duration(seconds: 2), onTimeout: () => null);
 
           if (cloudMs != null && cloudMs > localStamp) {
             startPosition = Duration(milliseconds: cloudMs);

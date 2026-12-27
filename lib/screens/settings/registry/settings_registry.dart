@@ -8,7 +8,6 @@ import 'package:anymex/screens/settings/sub_settings/settings_discord.dart';
 import 'package:anymex/screens/settings/sub_settings/settings_donation.dart';
 import 'package:anymex/screens/settings/sub_settings/settings_downloads.dart';
 import 'package:anymex/screens/settings/sub_settings/settings_extensions.dart';
-import 'package:anymex/screens/settings/sub_settings/settings_logs.dart';
 import 'package:anymex/screens/settings/sub_settings/settings_network.dart';
 import 'package:anymex/screens/settings/sub_settings/settings_player.dart';
 import 'package:anymex/screens/settings/sub_settings/settings_reader.dart';
@@ -1651,34 +1650,6 @@ abstract final class SettingsRegistry {
             searchTags: ['resolution', 'screen', 'display mode', 'pills'],
           ),
         ],
-      ],
-    ),
-    SettingsCategory(
-      id: 'logs',
-      groupTitle: 'Data, Network & System',
-      title: 'Logs & Diagnostics',
-      description: 'Inspect, export and share application logs',
-      icon: HugeIcons.strokeRoundedFile01,
-      destination: () => const SettingsLogs(),
-      items: [
-        SettingItem(
-          title: 'Write log to a file',
-          category: 'Logs & Diagnostics',
-          icon: HugeIcons.strokeRoundedFile02,
-          searchTags: ['debugging', 'file logging', 'crash report'],
-        ),
-        SettingItem(
-          title: 'Share logs',
-          category: 'Logs & Diagnostics',
-          icon: HugeIcons.strokeRoundedShare08,
-          searchTags: ['export', 'send', 'telegram', 'github'],
-        ),
-        SettingItem(
-          title: 'Log directory',
-          category: 'Logs & Diagnostics',
-          icon: HugeIcons.strokeRoundedFolder01,
-          searchTags: ['folder', 'documents', 'path'],
-        ),
       ],
     ),
     SettingsCategory(

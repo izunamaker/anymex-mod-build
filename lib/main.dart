@@ -74,7 +74,6 @@ import 'package:anymex/utils/deeplink.dart';
 import 'package:anymex/utils/external_font_loader.dart';
 import 'package:anymex/utils/register_protocol/register_protocol.dart';
 import 'package:anymex/widgets/common/anymex_scaffold.dart';
-import 'package:anymex/widgets/common/fps_meter.dart';
 import 'package:anymex/widgets/common/navbar.dart';
 import 'package:anymex_extension_runtime_bridge/anymex_extension_runtime_bridge.dart';
 import 'package:anymex/widgets/anymex_widgets/anymex_image.dart';
@@ -308,6 +307,7 @@ void main(List<String> args) async {
     Logger.e("STACK: $stackTrace");
   }, zoneSpecification: ZoneSpecification(
     print: (Zone self, ZoneDelegate parent, Zone zone, String line) {
+      if (kReleaseMode) return;
       if (Logger.isInitialized) {
         Logger.i(line);
       } else {
@@ -562,15 +562,9 @@ class _MainAppState extends State<MainApp> {
                         right: 0,
                         child: AnymeXTitleBar.titleBar(),
                       ),
-                      const FpsMeter(),
                     ],
                   )
-                : Stack(
-                    children: [
-                      child,
-                      const FpsMeter(),
-                    ],
-                  );
+                : child;
 
             if (isDefaultScale) {
               return content;
