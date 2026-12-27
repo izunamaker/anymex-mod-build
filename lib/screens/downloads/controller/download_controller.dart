@@ -1194,11 +1194,19 @@ class DownloadController extends GetxController {
       _processScrapeQueue();
       _updateNotification();
     } catch (e) {
-      task.status = DownloadStatus.failed;
-      task.errorMessage = e.toString();
-      _activeFileTasks.remove(task.taskId);
-      _activeTaskCount--;
-      _processScrapeQueue();
+      if (task.status == DownloadStatus.paused ||
+          task.status == DownloadStatus.cancelled) {
+        _activeFileTasks.remove(task.taskId);
+        _activeTaskCount--;
+        _processScrapeQueue();
+        _updateNotification();
+      } else {
+        task.status = DownloadStatus.failed;
+        task.errorMessage = e.toString();
+        _activeFileTasks.remove(task.taskId);
+        _activeTaskCount--;
+        _processScrapeQueue();
+      }
     } finally {
       if (torrentHash != null) {
         await TorrentService.instance.releaseDownload(torrentHash);
@@ -1557,13 +1565,13 @@ class DownloadController extends GetxController {
         activeMangaTasks.firstWhereOrNull((t) => t.taskId == taskId);
 
     if (task != null) {
-      dl.DownloadIsolatePool.instance.cancelTask(taskId);
       task.status = DownloadStatus.paused;
       activeTasks.refresh();
-    } else if (mangaTask != null) {
       dl.DownloadIsolatePool.instance.cancelTask(taskId);
+    } else if (mangaTask != null) {
       mangaTask.status = MangaDownloadStatus.paused;
       activeMangaTasks.refresh();
+      dl.DownloadIsolatePool.instance.cancelTask(taskId);
     }
 
     // Also stop the copy running in the background service, otherwise a
@@ -1590,7 +1598,10 @@ class DownloadController extends GetxController {
 
     if (task != null) {
       task.status = DownloadStatus.queued;
+      task.errorMessage = null;
       activeTasks.refresh();
+      _activeTaskCount++;
+      _updateNotification();
       _runEpisodeDownload(task: task);
     } else if (mangaTask != null) {
       mangaTask.status = MangaDownloadStatus.queued;

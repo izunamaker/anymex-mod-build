@@ -145,12 +145,14 @@ class SourceMapper {
 
       List<XMedia> results;
       try {
-        results = (await activeSource.methods.search(
-          query,
-          1,
-          [],
-          parameters: SourceParams(cancelToken: token),
-        ))
+        results = (await activeSource.methods
+                .search(
+                  query,
+                  1,
+                  [],
+                  parameters: SourceParams(cancelToken: token),
+                )
+                .timeout(const Duration(seconds: 20)))
             .list;
       } catch (e) {
         if (isInterrupted()) return;

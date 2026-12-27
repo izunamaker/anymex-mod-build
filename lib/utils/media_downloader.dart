@@ -65,15 +65,9 @@ class MediaDownloader {
   }
 
   void close() {
+    // Keep partial segment data on disk so pause/resume can continue from
+    // where it stopped. Explicit cancel/cleanup removes temp folders.
     DownloadIsolatePool.instance.cancelTask(taskId);
-    if (subDownloadDir != null) {
-      try {
-        final tempDir = Directory(path.join(subDownloadDir!, 'temp_$taskId'));
-        if (tempDir.existsSync()) {
-          tempDir.deleteSync(recursive: true);
-        }
-      } catch (_) {}
-    }
   }
 
   static Future<T> _withRetryStatic<T>(
@@ -338,15 +332,8 @@ class MediaDownloader {
         }
       },
       onError: (error) {
-        if (subDownloadDir != null) {
-          try {
-            final tempDir =
-                Directory(path.join(subDownloadDir!, 'temp_$taskId'));
-            if (tempDir.existsSync()) {
-              tempDir.deleteSync(recursive: true);
-            }
-          } catch (_) {}
-        }
+        // Do not wipe downloaded segments here; a paused/failed task can be
+        // resumed later using the remaining .ts files.
         if (!completer.isCompleted) completer.completeError(error);
       },
     );

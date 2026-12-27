@@ -471,12 +471,14 @@ class _MediaDetailsPageState extends State<MediaDetailsPage>
                     onHorizontalDragCancel: () {
                       _dragDistanceX = 0.0;
                     },
-                    child: CustomScrollView(
-                      controller: _scrollController,
-                      physics: const AlwaysScrollableScrollPhysics(
-                        parent: BouncingScrollPhysics(),
-                      ),
-                      slivers: [
+                    child: RefreshIndicator(
+                      onRefresh: () => controller.refreshContent(),
+                      child: CustomScrollView(
+                        controller: _scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        slivers: [
                         SliverToBoxAdapter(
                           child: Obx(() => MediaHeader(
                                 tag: widget.tag,
@@ -527,6 +529,7 @@ class _MediaDetailsPageState extends State<MediaDetailsPage>
                           );
                         }),
                       ],
+                    ),
                     ),
                   ),
                 ),

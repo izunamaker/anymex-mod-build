@@ -630,30 +630,56 @@ Future<int> _downloadFile(
       await file.writeAsBytes(response.bodyBytes);
       return response.bodyBytes.length;
     } else {
+      final finalFile = File(pageUrl.fileName!);
+      final partFile = File('${pageUrl.fileName!}.part');
+      await finalFile.parent.create(recursive: true);
       int received = 0;
+
       await _withRetry((_) async {
         if (taskId != null && downloadTaskCancellation[taskId] == true) {
           throw DownloadPoolException('Cancelled');
         }
+        final existing =
+            await partFile.exists() ? await partFile.length() : 0;
         var request = http.Request('GET', Uri.parse(pageUrl.url));
         request.headers.addAll(pageUrl.headers ?? {});
-        http.StreamedResponse response = await client.send(request);
-        if (response.statusCode != 200) {
+        if (existing > 0) {
+          request.headers['Range'] = 'bytes=$existing-';
+        }
+        final response = await client
+            .send(request)
+            .timeout(const Duration(seconds: 45));
+        var offset = existing;
+        var append = existing > 0 && response.statusCode == 206;
+        if (response.statusCode == 416 && existing > 0) {
+          await response.stream.drain<void>();
+          if (await finalFile.exists()) await finalFile.delete();
+          await partFile.rename(finalFile.path);
+          received = existing;
+          return;
+        }
+        if (response.statusCode != 200 && response.statusCode != 206) {
+          await response.stream.drain<void>();
           throw DownloadPoolException(
-            'Failed to download file: ${pageUrl.fileName!}',
+            'Failed to download file: ${pageUrl.fileName!} (HTTP ${response.statusCode})',
           );
         }
-        int total = response.contentLength ?? 0;
-        received = 0;
-
-        final file = File(pageUrl.fileName!);
-        await file.parent.create(recursive: true);
-        final sink = file.openWrite();
+        if (response.statusCode == 200) {
+          // Server ignored Range or this is a fresh download.
+          offset = 0;
+          append = false;
+        }
+        final total = (response.contentLength ?? 0) + offset;
+        received = offset;
+        final sink = partFile.openWrite(
+          mode: append ? FileMode.append : FileMode.write,
+        );
         try {
           await for (var value in response.stream) {
             if (taskId != null && downloadTaskCancellation[taskId] == true) {
+              await sink.flush();
               await sink.close();
-              if (file.existsSync()) await file.delete();
+              // Preserve the .part file for resume after pause.
               throw DownloadPoolException('Cancelled');
             }
             sink.add(value);
@@ -674,7 +700,14 @@ Future<int> _downloadFile(
           await sink.flush();
           await sink.close();
         }
-      }, 3);
+        if (total > 0 && received < total) {
+          throw DownloadPoolException(
+            'Download incomplete for ${pageUrl.fileName!}: $received/$total bytes',
+          );
+        }
+        if (await finalFile.exists()) await finalFile.delete();
+        await partFile.rename(finalFile.path);
+      }, 4);
       return received;
     }
   } catch (e) {
@@ -773,35 +806,39 @@ Future<int> _downloadSegment(
       throw DownloadPoolException('Cancelled');
     }
     final file = File(path.join(params.tempDir, '${ts.name}.ts'));
-    if (file.existsSync() && file.lengthSync() > 0) {
-      if (kDebugMode) {
-        print('[DownloadIsolate] Skipped ${ts.name} (already downloaded)');
-      }
-      return file.lengthSync();
+    final partFile = File(path.join(params.tempDir, '${ts.name}.ts.part'));
+    if (await file.exists() && await file.length() > 0) {
+      return await file.length();
     }
     await file.parent.create(recursive: true);
+    if (await partFile.exists()) {
+      try {
+        await partFile.delete();
+      } catch (_) {}
+    }
 
     await _withRetry((attempt) async {
       if (downloadTaskCancellation[params.taskId] == true) {
         throw DownloadPoolException('Cancelled');
       }
-      if (kDebugMode) {
-        print('[DownloadIsolate] Downloading ${ts.name} (attempt $attempt) -> ${ts.url}');
-      }
       final request = http.Request('GET', Uri.parse(ts.url));
       if (params.headers != null) {
         request.headers.addAll(params.headers!);
       }
-      final response = await client.send(request);
+      final response = await client
+          .send(request)
+          .timeout(const Duration(seconds: 45));
       if (response.statusCode != 200) {
+        await response.stream.drain<void>();
         throw DownloadPoolException('HTTP ${response.statusCode} downloading ${ts.name}');
       }
-      final sink = file.openWrite();
+      final sink = partFile.openWrite();
       try {
-        await for (var chunk in response.stream) {
+        await for (var chunk in response.stream.timeout(const Duration(seconds: 30))) {
           if (downloadTaskCancellation[params.taskId] == true) {
+            await sink.flush();
             await sink.close();
-            if (file.existsSync()) await file.delete();
+            if (await partFile.exists()) await partFile.delete();
             throw DownloadPoolException('Cancelled');
           }
           sink.add(chunk);
@@ -810,12 +847,12 @@ Future<int> _downloadSegment(
         await sink.flush();
         await sink.close();
       }
-    }, 2, tag: ts.name);
+    }, 3, tag: ts.name);
 
     final segKey = ts.key ?? params.key;
     final segIv = ts.iv ?? params.iv;
     if (segKey != null) {
-      final bytes = await file.readAsBytes();
+      final bytes = await partFile.readAsBytes();
       final indexStr = ts.name.split('TS_').last;
       final index = int.parse(indexStr);
       final decrypted = _aesDecrypt(
@@ -824,12 +861,11 @@ Future<int> _downloadSegment(
         segKey,
         iv: segIv,
       );
-      await file.writeAsBytes(decrypted);
+      await partFile.writeAsBytes(decrypted);
     }
-    if (kDebugMode) {
-      print('[DownloadIsolate] Successfully downloaded ${ts.name}');
-    }
-    return file.existsSync() ? file.lengthSync() : 0;
+    if (await file.exists()) await file.delete();
+    await partFile.rename(file.path);
+    return await file.exists() ? await file.length() : 0;
   } catch (e) {
     if (kDebugMode) {
       print('[DownloadIsolate] Error downloading segment ${ts.name}: $e');

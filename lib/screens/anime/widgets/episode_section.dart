@@ -404,7 +404,30 @@ class EpisodeSection extends StatelessWidget {
                   Media.froXMedia(manga, controller.media.value.mediaType));
             },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 6),
+          Obx(() {
+            final c = Get.find<MediaDetailsController>(tag: tag);
+            final loading = c.isLoading.value;
+            return Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: loading ? null : () => c.refreshContent(),
+                icon: loading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded, size: 17),
+                label: Text(loading ? 'Refreshing...' : 'Refresh episodes'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+              ),
+            );
+          }),
+          const SizedBox(height: 6),
         ],
       );
     });

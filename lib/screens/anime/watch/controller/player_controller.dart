@@ -420,6 +420,8 @@ class PlayerController extends GetxController with WidgetsBindingObserver {
   bool _wasAlreadyCompletedAndRated = false;
   Future<dynamic>? _routeCompleted;
   Timer? _rpcSeekDebounceTimer;
+  Episode? _pendingAutoEpisode;
+  Timer? _autoNextRetryTimer;
 
   void attachRouteCompletion(Future<dynamic>? routeCompleted) {
     _routeCompleted = routeCompleted;
@@ -482,6 +484,9 @@ class PlayerController extends GetxController with WidgetsBindingObserver {
 
   void _cancelAutoSkipTimer() {
     _autoSkipCountdownTimer?.cancel();
+    _autoNextRetryTimer?.cancel();
+    _autoNextRetryTimer = null;
+    _pendingAutoEpisode = null;
     _autoSkipCountdownTimer = null;
     autoSkipCountdownRemaining.value = 0;
   }
@@ -1922,8 +1927,20 @@ class PlayerController extends GetxController with WidgetsBindingObserver {
 
     _playerSubscriptions.add(_basePlayer.completedStream.listen((e) {
       if (_isReloadingPlayer.value) return;
-      if (e && !isOffline.value) {
-        hasNextEpisode ? navigator(true) : Get.back();
+      if (!e || isOffline.value) return;
+      // Ignore spurious EOF/completion events from interrupted streams.
+      if (episodeDuration.value > Duration.zero &&
+          currentPosition.value + const Duration(seconds: 3) <
+              episodeDuration.value) {
+        return;
+      }
+      if (episodeDuration.value > Duration.zero) {
+        currentPosition.value = episodeDuration.value;
+      }
+      if (hasNextEpisode) {
+        navigator(true, auto: true);
+      } else {
+        Get.back();
       }
     }));
   }
@@ -2214,10 +2231,11 @@ class PlayerController extends GetxController with WidgetsBindingObserver {
 
       final data = await sourceController.activeSource.value!.methods
           .getVideoList(d.XEpisode(
-        episodeNumber: episode.number.toString(),
-        url: episode.link,
-        sortMap: episode.sortMap.isEmpty ? null : episode.sortMap,
-      ));
+            episodeNumber: episode.number.toString(),
+            url: episode.link,
+            sortMap: episode.sortMap.isEmpty ? null : episode.sortMap,
+          ))
+          .timeout(const Duration(seconds: 25));
 
       if (data.isEmpty) {
         PlayerBottomSheets.hideLoader();
@@ -2267,8 +2285,20 @@ class PlayerController extends GetxController with WidgetsBindingObserver {
 
       await _switchMedia(matched.url ?? "", matched.headers,
           startPosition: startPosition);
+      if (_pendingAutoEpisode != null &&
+          _pendingAutoEpisode!.isSameEpisode(episode)) {
+        _pendingAutoEpisode = null;
+        _autoNextRetryTimer?.cancel();
+        _autoNextRetryTimer = null;
+      }
     } catch (e) {
-      snackBar(Get.context!.l10n.failedToLoadEpisodeCheckYour);
+      if (_pendingAutoEpisode != null &&
+          _pendingAutoEpisode!.isSameEpisode(episode)) {
+        Logger.e('Auto-next failed, retrying when network returns: $e');
+        _scheduleAutoNextRetry();
+      } else {
+        snackBar(Get.context!.l10n.failedToLoadEpisodeCheckYour);
+      }
     } finally {
       PlayerBottomSheets.hideLoader();
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -3385,22 +3415,27 @@ class PlayerController extends GetxController with WidgetsBindingObserver {
     return isLabelMatch;
   }
 
-  void navigator(bool forward) {
+  void navigator(bool forward, {bool auto = false}) {
+    if (!auto) {
+      _pendingAutoEpisode = null;
+      _autoNextRetryTimer?.cancel();
+      _autoNextRetryTimer = null;
+    }
     if (forward) {
       if (nextTorrentFile != null) {
         switchTorrentFile(nextTorrentFile!);
         onUserInteraction();
         return;
       }
+      Episode? target;
       if (playerSettings.autoSkipFiller) {
-        final targetEpisode = _getNextNonFillerEpisode();
-        if (targetEpisode != null) {
-          changeEpisode(targetEpisode);
-        } else if (hasNextEpisode) {
-          changeEpisode(nextEpisode!);
-        }
-      } else if (hasNextEpisode) {
-        changeEpisode(nextEpisode!);
+        target = _getNextNonFillerEpisode() ?? nextEpisode;
+      } else {
+        target = nextEpisode;
+      }
+      if (target != null) {
+        if (auto) _pendingAutoEpisode = target;
+        changeEpisode(target);
       }
     } else if (previousTorrentFile != null) {
       switchTorrentFile(previousTorrentFile!);
@@ -3408,6 +3443,17 @@ class PlayerController extends GetxController with WidgetsBindingObserver {
       changeEpisode(previousEpisode!);
     }
     onUserInteraction();
+  }
+
+  void _scheduleAutoNextRetry() {
+    if (_pendingAutoEpisode == null) return;
+    _autoNextRetryTimer?.cancel();
+    _autoNextRetryTimer = Timer(const Duration(seconds: 5), () {
+      if (isClosed) return;
+      final pending = _pendingAutoEpisode;
+      if (pending == null) return;
+      fetchEpisode(pending);
+    });
   }
 
   Episode? _getNextNonFillerEpisode() {
@@ -3435,6 +3481,12 @@ class PlayerController extends GetxController with WidgetsBindingObserver {
   }
 
   void changeEpisode(Episode episode) {
+    if (_pendingAutoEpisode == null ||
+        !_pendingAutoEpisode!.isSameEpisode(episode)) {
+      _pendingAutoEpisode = null;
+      _autoNextRetryTimer?.cancel();
+      _autoNextRetryTimer = null;
+    }
     _trackLocally();
     if (!isOffline.value) {
       _trackOnline(_shouldMarkAsCompleted);

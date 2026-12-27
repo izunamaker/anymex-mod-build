@@ -140,6 +140,8 @@ class MediaDetailsController extends GetxController {
     _fetchContentFromSource();
   }
 
+  Future<void> refreshContent() => _fetchContentFromSource();
+
   final Rxn<d.Source> activeSource = Rxn<d.Source>();
   late RxInt selectedPage;
 
@@ -732,10 +734,12 @@ class MediaDetailsController extends GetxController {
         sourceController.updateToken(
             isManga ? 'manga_detail' : 'detail', detailToken);
 
-        final data = await source.methods.getDetail(
-          d.XMedia.withUrl(mappedData.id),
-          parameters: d.SourceParams(cancelToken: detailToken),
-        );
+        final data = await source.methods
+            .getDetail(
+              d.XMedia.withUrl(mappedData.id),
+              parameters: d.SourceParams(cancelToken: detailToken),
+            )
+            .timeout(const Duration(seconds: 25));
 
         if (_isStaleSourceRequest(reqId)) return;
 
@@ -916,10 +920,12 @@ class MediaDetailsController extends GetxController {
       sourceController.updateToken(
           isManga ? 'manga_detail' : 'detail', detailToken);
 
-      final data = await source.methods.getDetail(
-        d.XMedia.withUrl(mappedMedia.id),
-        parameters: d.SourceParams(cancelToken: detailToken),
-      );
+      final data = await source.methods
+          .getDetail(
+            d.XMedia.withUrl(mappedMedia.id),
+            parameters: d.SourceParams(cancelToken: detailToken),
+          )
+          .timeout(const Duration(seconds: 25));
 
       if (_isStaleSourceRequest(reqId)) return;
 
@@ -1025,7 +1031,9 @@ class MediaDetailsController extends GetxController {
     isSeasonLoading.value = true;
     episodeError.value = false;
     try {
-      final rawEps = await source.methods.getSeasonEpisodes(season);
+      final rawEps = await source.methods
+          .getSeasonEpisodes(season)
+          .timeout(const Duration(seconds: 25));
       final title = media.value.title;
       final converted = _applySeasonFallbackThumbnail(
         _convertEpisodes(rawEps.reversed.toList(), title),

@@ -11,6 +11,7 @@ import 'package:anymex/utils/player_core_visual_settings.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
@@ -50,8 +51,14 @@ class MediaKitPlayer extends base.BasePlayer {
   int _openGeneration = 0;
   bool _isReconnecting = false;
   bool _userPaused = false;
-  static const int _maxReconnectAttempts = 8;
+  Timer? _progressWatchdog;
+  DateTime _lastProgressAt = DateTime.now();
+  Duration _lastWatchdogPosition = Duration.zero;
+  base.SubtitleTrack? _activeSubtitleTrack;
+  base.AudioTrack? _activeAudioTrack;
+  static const int _maxReconnectAttempts = 30;
   static const Duration _stallTimeout = Duration(seconds: 15);
+  static const Duration _progressStallTimeout = Duration(seconds: 12);
   static const List<Duration> _reconnectDelays = [
     Duration(milliseconds: 500),
     Duration(seconds: 1),
@@ -181,6 +188,29 @@ class MediaKitPlayer extends base.BasePlayer {
     await PlayerCoreVisualSettings.applyMpvCoreSettings(_player);
     await PlayerCoreVisualSettings.applyMpvVisualSettings(_player);
     await PlayerCoreVisualSettings.applyMpvConf(_player);
+    _startProgressWatchdog();
+  }
+
+  void _startProgressWatchdog() {
+    _progressWatchdog?.cancel();
+    _progressWatchdog = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (_isDisposed || !_canAutoReconnect || _isReconnecting || _userPaused) {
+        return;
+      }
+      if (!_state.isPlaying) return;
+      if (_reconnectTimer != null) return;
+      final now = DateTime.now();
+      final progressed = _state.position != _lastWatchdogPosition;
+      if (progressed) {
+        _lastWatchdogPosition = _state.position;
+        _lastProgressAt = now;
+        return;
+      }
+      if (now.difference(_lastProgressAt) >= _progressStallTimeout) {
+        _lastProgressAt = now;
+        _scheduleReconnect('playback position stalled');
+      }
+    });
   }
 
   void _setupListeners() {
@@ -189,6 +219,10 @@ class MediaKitPlayer extends base.BasePlayer {
       _state = _state.copyWith(position: position);
       if (moved) {
         _lastKnownPosition = position;
+        if (!_isReconnecting && !_userPaused) {
+          _lastProgressAt = DateTime.now();
+          _lastWatchdogPosition = position;
+        }
         if (!_isReconnecting) {
           _reconnectAttempt = 0;
           if (_state.isBuffering) {
@@ -241,12 +275,12 @@ class MediaKitPlayer extends base.BasePlayer {
                   language: t.language,
                 ))
             .toList(),
-        subtitle: tracks.subtitle
-            .where((e) => e.title != null && e.language != null)
-            .map((t) {
+        subtitle: tracks.subtitle.map((t) {
           return base.SubtitleTrack(
             id: t.id,
-            title: t.title,
+            title: t.title?.isNotEmpty == true
+                ? t.title
+                : (t.language?.isNotEmpty == true ? t.language : t.id),
             language: t.language,
           );
         }).toList(),
@@ -445,7 +479,21 @@ class MediaKitPlayer extends base.BasePlayer {
         await _player.pause();
       }
       _isReconnecting = false;
+      _lastProgressAt = DateTime.now();
+      _lastWatchdogPosition = position;
       _armStallWatchdog();
+      final sub = _activeSubtitleTrack;
+      if (sub != null && sub.url != null || (sub?.data?.isNotEmpty ?? false)) {
+        try {
+          await setSubtitleTrack(sub!);
+        } catch (_) {}
+      }
+      final audio = _activeAudioTrack;
+      if (audio != null && audio.url != null) {
+        try {
+          await setAudioTrack(audio);
+        } catch (_) {}
+      }
     } catch (e) {
       if (_isDisposed || generation != _openGeneration) return;
       _isReconnecting = false;
@@ -489,6 +537,10 @@ class MediaKitPlayer extends base.BasePlayer {
           headers == null ? null : Map<String, String>.from(headers);
     }
     _lastKnownPosition = startPosition ?? Duration.zero;
+    _lastWatchdogPosition = startPosition ?? Duration.zero;
+    _lastProgressAt = DateTime.now();
+    _activeSubtitleTrack = null;
+    _activeAudioTrack = null;
     debugPrint('Opening video: $resolvedUrl');
     try {
       await _player.open(
@@ -521,12 +573,17 @@ class MediaKitPlayer extends base.BasePlayer {
 
   @override
   Future<void> seek(Duration position) async {
+    _lastProgressAt = DateTime.now();
+    _lastWatchdogPosition = position;
+    _lastKnownPosition = position;
     await _player.seek(position);
   }
 
   @override
   Future<void> play() async {
     _userPaused = false;
+    _lastProgressAt = DateTime.now();
+    _lastWatchdogPosition = _state.position;
     await _player.play();
   }
 
@@ -578,16 +635,19 @@ class MediaKitPlayer extends base.BasePlayer {
   @override
   Future<void> setAudioTrack(base.AudioTrack track) async {
     if (track.id == 'no') {
+      _activeAudioTrack = null;
       await _player.setAudioTrack(AudioTrack.no());
       return;
     }
 
     if (track.id == 'auto') {
+      _activeAudioTrack = null;
       await _player.setAudioTrack(AudioTrack.auto());
       return;
     }
 
     if (track.url != null) {
+      _activeAudioTrack = track;
       await _player
           .setAudioTrack(AudioTrack.uri(track.url!, title: track.title));
       return;
@@ -597,20 +657,25 @@ class MediaKitPlayer extends base.BasePlayer {
       (t) => t.id.trim() == track.id.trim(),
       orElse: () => _player.state.tracks.audio.first,
     );
+    _activeAudioTrack = track;
     await _player.setAudioTrack(mediaKitTrack);
   }
 
   @override
   Future<void> setSubtitleTrack(base.SubtitleTrack track) async {
     if (track.id == 'no') {
+      _activeSubtitleTrack = null;
       await _player.setSubtitleTrack(SubtitleTrack.no());
       return;
     }
 
     if (track.id == 'auto') {
+      _activeSubtitleTrack = null;
       await _player.setSubtitleTrack(SubtitleTrack.auto());
       return;
     }
+
+    _activeSubtitleTrack = track;
 
     if (track.data != null && track.data!.isNotEmpty) {
       await _player.setSubtitleTrack(
@@ -624,11 +689,20 @@ class MediaKitPlayer extends base.BasePlayer {
     }
 
     if (track.url != null) {
-      final rawPath = track.url!.startsWith('file://')
-          ? track.url!.replaceFirst('file://', '')
-          : track.url!;
+      var url = track.url!;
+      if (!url.startsWith('http://') &&
+          !url.startsWith('https://') &&
+          !url.startsWith('file://') &&
+          _lastOpenedUrl != null) {
+        try {
+          url = Uri.parse(_lastOpenedUrl!).resolve(url).toString();
+        } catch (_) {}
+      }
+      final rawPath = url.startsWith('file://')
+          ? url.replaceFirst('file://', '')
+          : url;
       final localFile = File(rawPath);
-      if (localFile.existsSync()) {
+      if (!url.startsWith('http://') && !url.startsWith('https://') && localFile.existsSync()) {
         try {
           final bytes = await localFile.readAsBytes();
           String content;
@@ -648,9 +722,37 @@ class MediaKitPlayer extends base.BasePlayer {
         } catch (_) {}
       }
 
+      if (url.startsWith('http://') || url.startsWith('https://')) {
+        // Extension subtitles frequently need the video's Referer/UA headers.
+        // Load them ourselves and hand the text to mpv so protected subtitle
+        // URLs still work.
+        try {
+          final headers = track.headers ?? _lastOpenedHeaders;
+          final response = await http
+              .get(Uri.parse(url), headers: headers ?? const {})
+              .timeout(const Duration(seconds: 15));
+          if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
+            String content;
+            try {
+              content = utf8.decode(response.bodyBytes);
+            } catch (_) {
+              content = latin1.decode(response.bodyBytes);
+            }
+            await _player.setSubtitleTrack(
+              SubtitleTrack.data(
+                content,
+                title: track.title,
+                language: track.language,
+              ),
+            );
+            return;
+          }
+        } catch (_) {}
+      }
+
       await _player.setSubtitleTrack(
         SubtitleTrack.uri(
-          track.url!,
+          url,
           title: track.title,
           language: track.language,
         ),
@@ -808,6 +910,8 @@ class MediaKitPlayer extends base.BasePlayer {
 
     _isDisposed = true;
     _openGeneration++;
+    _progressWatchdog?.cancel();
+    _progressWatchdog = null;
     _cancelRecoveryTimers();
 
     for (final s in _subscriptions) {
