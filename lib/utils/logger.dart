@@ -105,6 +105,7 @@ class Logger {
 
   static Future<void> setFileLoggingEnabled(bool enabled,
       {String? customPath}) async {
+    if (kReleaseMode) return;
     if (!_isInitialized) {
       await init();
     }
@@ -270,7 +271,9 @@ class Logger {
     Object? error,
     StackTrace? stackTrace,
   }) {
-    if (kReleaseMode && level == LogLevel.debug) return;
+    // Logging is a debug-only facility; release builds stay silent and avoid
+    // the allocation / I/O cost of every Logger call.
+    if (kReleaseMode) return;
     final currentTime = DateTime.now();
     final entry = LogEntry(
       timestamp: currentTime,

@@ -11,8 +11,6 @@ class LogInterceptor extends Interceptor {
   Future<InterceptorResult<HttpRequest>> beforeRequest(
     HttpRequest request,
   ) async {
-    request.additionalData['startTime'] = DateTime.now();
-    debugPrint('→ ${request.method.value} ${request.url}');
     return Interceptor.next(request);
   }
 
@@ -20,26 +18,6 @@ class LogInterceptor extends Interceptor {
   Future<InterceptorResult<HttpResponse>> afterResponse(
     HttpResponse response,
   ) async {
-    final start = response.request.additionalData['startTime'];
-    final ms = start is DateTime
-        ? DateTime.now().difference(start).inMilliseconds
-        : null;
-    final remaining = response.headerMap['x-ratelimit-remaining'];
-    final parts = <String>[
-      '← ${response.statusCode}',
-      response.request.url.toString(),
-    ];
-
-    if (ms != null) {
-      parts.add('(${ms}ms)');
-    }
-
-    if (remaining != null) {
-      parts.add('Remaining: $remaining');
-    }
-
-    debugPrint(parts.join(' '));
-
     final cloudflare = [403, 503].contains(response.statusCode) &&
         ["cloudflare-nginx", "cloudflare"]
             .contains(response.headerMap['server']?.toLowerCase());
@@ -63,18 +41,6 @@ class LogInterceptor extends Interceptor {
   Future<InterceptorResult<RhttpException>> onError(
     RhttpException exception,
   ) async {
-    final req = exception.request;
-    final start = req.additionalData['startTime'];
-    final ms = start is DateTime
-        ? DateTime.now().difference(start).inMilliseconds
-        : null;
-
-    debugPrint(
-      '× ${req.method.value} ${req.url}'
-      '${ms != null ? ' (${ms}ms)' : ''}\n'
-      '  $exception',
-    );
-
     return Interceptor.next();
   }
 }

@@ -189,19 +189,22 @@ void main(List<String> args) async {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
 
-    await safeCall(() => ExternalFontLoader.loadAllFonts(),
-        errorMessage: 'Failed to load external fonts');
+    if (!kReleaseMode) {
+      await Logger.init();
+    }
 
-    await Logger.init();
-
-    await safeCall(() => Rhttp.init(),
-        errorMessage: 'Failed to initialize Rhttp');
-
-    await safeCall(() => ShaderRegistry.load(),
-        errorMessage: 'Failed to load upscale shaders');
-
-    await safeCall(() => dotenv.load(fileName: '.env'),
-        errorMessage: 'Failed to load .env file');
+    // These initializers are independent; run them together to cut cold-start
+    // time instead of waiting for each one sequentially.
+    await Future.wait([
+      safeCall(() => ExternalFontLoader.loadAllFonts(),
+          errorMessage: 'Failed to load external fonts'),
+      safeCall(() => Rhttp.init(),
+          errorMessage: 'Failed to initialize Rhttp'),
+      safeCall(() => ShaderRegistry.load(),
+          errorMessage: 'Failed to load upscale shaders'),
+      safeCall(() => dotenv.load(fileName: '.env'),
+          errorMessage: 'Failed to load .env file'),
+    ]);
 
     if (!Platform.isLinux) {
       await safeCall(
