@@ -1052,6 +1052,13 @@ class DownloadController extends GetxController {
           return;
         }
 
+        if (task.status == DownloadStatus.paused ||
+            task.status == DownloadStatus.cancelled) {
+          _activeTaskCount--;
+          _processScrapeQueue();
+          _updateNotification();
+          return;
+        }
         task.availableServers = videos;
 
         final qualityLabels = videos.map((v) => v.quality ?? '').toList();
@@ -1102,6 +1109,14 @@ class DownloadController extends GetxController {
           throw Exception('No streamable video file found in torrent');
         }
         task.videoUrl = torrAddon.fileUrl(info.hash, file.id).toString();
+      }
+
+      if (task.status == DownloadStatus.paused ||
+          task.status == DownloadStatus.cancelled) {
+        _activeTaskCount--;
+        _processScrapeQueue();
+        _updateNotification();
+        return;
       }
 
       final linkType = detectLinkType(task.videoUrl);

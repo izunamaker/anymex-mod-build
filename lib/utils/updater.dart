@@ -73,6 +73,12 @@ class UpdateManager {
 
       try {
         final packageInfo = await PackageInfo.fromPlatform();
+        if (packageInfo.packageName == 'com.nihalanimex.live') {
+          if (manualCheck) {
+            snackBar('This modded build uses its own releases.');
+          }
+          return;
+        }
         final isBetaApp = packageInfo.packageName == 'com.ryan.anymexbeta';
         final currentVersion = await _getCurrentVersion();
 

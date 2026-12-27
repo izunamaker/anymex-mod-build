@@ -159,7 +159,9 @@ class MediaDownloader {
 
       try {
         final response = await _withRetryStatic(
-          () => httpClient.get(Uri.parse(rawFile), headers: headers ?? {}),
+          () => httpClient
+              .get(Uri.parse(rawFile), headers: headers ?? {})
+              .timeout(const Duration(seconds: 30)),
           3,
         );
         if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
@@ -397,7 +399,9 @@ class MediaDownloader {
 
   static Future<String> _fetchText(
       String url, Map<String, String>? headers) async {
-    final response = await http.get(Uri.parse(url), headers: headers ?? {});
+    final response = await http
+        .get(Uri.parse(url), headers: headers ?? {})
+        .timeout(const Duration(seconds: 30));
     if (response.statusCode != 200) {
       throw Exception('HTTP ${response.statusCode} fetching $url');
     }
@@ -406,7 +410,9 @@ class MediaDownloader {
 
   static Future<Uint8List> _fetchBytes(
       String url, Map<String, String>? headers) async {
-    final response = await http.get(Uri.parse(url), headers: headers ?? {});
+    final response = await http
+        .get(Uri.parse(url), headers: headers ?? {})
+        .timeout(const Duration(seconds: 30));
     if (response.statusCode != 200) {
       throw Exception('HTTP ${response.statusCode} fetching $url');
     }
